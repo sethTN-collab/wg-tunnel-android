@@ -89,11 +89,25 @@ class FailoverCoordinator(
         val queue: List<Int>,
         val currentId: Int?,
         val startedElapsedMs: Long,
+        val isFailback: Boolean = false,
+    )
+
+    /**
+     * Armed after a forward fail-over completes: the tunnel we failed away from (the original,
+     * typically the primary) may come back. After [FAILBACK_HOLD_DOWN_MS] healthy on a fallback,
+     * one fail-back attempt is made; a failed attempt re-arms the hold-down clock (retry), a
+     * confirmed return to the original disarms. Cleared on user action or network change.
+     */
+    private data class FailbackState(
+        val originId: Int,
+        val sinceElapsedMs: Long,
     )
 
     @Volatile private var episode: Episode? = null
 
     @Volatile private var pending: PendingFailover? = null
+
+    @Volatile private var failback: FailbackState? = null
 
     // -1 = "never happened": gates must pass right after boot, not block for threshold seconds
     @Volatile private var lastUserActionElapsedMs = -1L
@@ -110,6 +124,7 @@ class FailoverCoordinator(
         const val SUSTAINED_HEALTHY_MS = 60_000L
         const val HANDOVER_GRACE_MS = 5_000L
         const val PENDING_TTL_MS = 60_000L
+        const val FAILBACK_HOLD_DOWN_MS = 30 * 60_000L
     }
 
     private val bound = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -133,7 +148,8 @@ class FailoverCoordinator(
             .filter { it.source == TunnelActionSource.USER }
             .onEach {
                 lastUserActionElapsedMs = SystemClock.elapsedRealtime()
-                // an explicit user action cancels any in-flight fail-over
+                // an explicit user action cancels any in-flight fail-over and disarms fail-back
+                failback = null
                 val s = scope
                 if (pending != null && s != null) {
                     s.launch { tunnelCoordinator.exclusively { pending = null } }
@@ -144,7 +160,11 @@ class FailoverCoordinator(
         networkMonitor.connectivityStateFlow
             .map { it?.activeNetwork }
             .distinctUntilChanged()
-            .onEach { lastNetworkChangeElapsedMs = SystemClock.elapsedRealtime() }
+            .onEach {
+                lastNetworkChangeElapsedMs = SystemClock.elapsedRealtime()
+                // fail-back is scoped to the network context the fail-over happened on
+                failback = null
+            }
             .launchIn(scope)
 
         tunnelProvider.events
@@ -196,7 +216,7 @@ class FailoverCoordinator(
         // keep the ticker's on/off in sync with episode/pending state
         scope.launch {
             while (coroutineContext.isActive) {
-                episodeActive.value = episode != null || pending != null
+                episodeActive.value = episode != null || pending != null || failback != null
                 delay(1_000)
             }
         }
@@ -251,6 +271,28 @@ class FailoverCoordinator(
         if (active.size > 1) {
             episode = null // multihop/multi-active: v1 does not fail over from these
             return
+        }
+
+        // Fail-back: healthy on a fallback and the hold-down has elapsed -> try returning to the
+        // original tunnel. All gates are re-validated under the lock in launchFailback.
+        val fb = failback
+        if (fb != null && pending == null && active.size == 1) {
+            val activeIdNow = active.keys.first()
+            if (activeIdNow == fb.originId) {
+                failback = null // back on the original by other means (user/auto-tunnel)
+            } else {
+                val settingsNow = snap.settings
+                if (settingsNow.enabled && episode == null &&
+                    active.values.first().transportState is Tunnel.State.Up.Healthy &&
+                    now - fb.sinceElapsedMs >= FAILBACK_HOLD_DOWN_MS &&
+                    (lastUserActionElapsedMs < 0 || lastUserActionElapsedMs < fb.sinceElapsedMs) &&
+                    (lastNetworkChangeElapsedMs < 0 || lastNetworkChangeElapsedMs < fb.sinceElapsedMs) &&
+                    backoffOk(settingsNow, now) && !budgetExhausted(settingsNow)
+                ) {
+                    launchFailback(fb.originId, activeIdNow, snap)
+                    return
+                }
+            }
         }
         val activeId: Int
         val unhealthy: Boolean
@@ -486,6 +528,69 @@ class FailoverCoordinator(
         return null
     }
 
+    /**
+     * Fail-back attempt: switch from the healthy fallback (currentId) back to the original tunnel
+     * (originId). Reuses the pending machinery, so the origin must handshake within
+     * [HANDSHAKE_TIMEOUT_MS]; on failure the existing last-resort path restarts the fallback and
+     * the armed failback state (clock reset here) retries after another hold-down. Same
+     * kill-switch gate as fail-over: the stop->start gap is identical.
+     */
+    private fun launchFailback(originId: Int, currentId: Int, snap: Snapshot) {
+        scope?.launch {
+            var hold: HoldReason? = null
+            tunnelCoordinator.exclusively { ex ->
+                val status = tunnelProvider.backendStatus.value
+                val settings = failoverSettingsRepository.get()
+                if (!settings.enabled) return@exclusively
+                if (pending != null) return@exclusively // double-fire guard
+                val fb = failback ?: return@exclusively
+                if (fb.originId != originId) return@exclusively // state moved on
+                val active = status.activeTunnels
+                if (active.size != 1 || active.keys.first() != currentId) return@exclusively
+                if (active.values.first().transportState !is Tunnel.State.Up.Healthy) {
+                    return@exclusively
+                }
+                if (lastUserActionElapsedMs >= 0 && lastUserActionElapsedMs > fb.sinceElapsedMs) {
+                    failback = null // user took control since the fail-over completed
+                    return@exclusively
+                }
+                if (!status.killSwitch.enabled) {
+                    hold = HoldReason.NO_KILL_SWITCH
+                    return@exclusively
+                }
+                if (budgetExhausted(settings)) {
+                    hold = HoldReason.BUDGET_EXHAUSTED
+                    return@exclusively
+                }
+                if (!backoffOk(settings, SystemClock.elapsedRealtime())) return@exclusively
+                // v1: never fail back into/out of a multihop session
+                val all = tunnelRepository.userTunnelsFlow.first().map { it.toSnapshot() }
+                val referencedAsEntry = all.mapNotNull { it.entryTunnelId }.toSet()
+                val originCfg = all.firstOrNull { it.id == originId }
+                val currentCfg = all.firstOrNull { it.id == currentId }
+                if (originCfg?.entryTunnelId != null || originId in referencedAsEntry ||
+                    currentCfg?.entryTunnelId != null || currentId in referencedAsEntry
+                ) {
+                    log.d { "Failover: fail-back skipped, multihop involved (v1)" }
+                    failback = null
+                    return@exclusively
+                }
+                val origin = tunnelRepository.getById(originId)
+                if (origin == null || safeParse { origin.getConfig() } == null) {
+                    failback = null // original tunnel deleted or unparsable
+                    return@exclusively
+                }
+                val now = SystemClock.elapsedRealtime()
+                pending = PendingFailover(currentId, listOf(originId), null, now, isFailback = true)
+                // reset the hold-down clock: a failed attempt retries after another full window
+                failback = fb.copy(sinceElapsedMs = now)
+                log.i { "Failover: fail-back attempt from tunnel $currentId to original $originId" }
+                hold = startNextCandidate(ex, currentId, listOf(originId), settings)
+            }
+            hold?.let { holdAndNotify(currentId, snap.settings, it) }
+        }
+    }
+
     private fun onCandidateStartFailed(tunnelId: Int) {
         log.w { "Failover: candidate $tunnelId failed to start" }
         scope?.launch {
@@ -554,6 +659,16 @@ class FailoverCoordinator(
             if (!confirmed) return@launch
             episode = null
             val now = SystemClock.elapsedRealtime()
+            // Fail-back bookkeeping: a confirmed return to the original disarms; a revert to the
+            // fallback after a failed attempt stays armed (hold-down clock was reset at attempt
+            // start); a forward fail-over (re)arms fail-back to the original tunnel.
+            val fb = failback
+            failback =
+                if (pend.isFailback) {
+                    if (pend.currentId == fb?.originId) null else fb
+                } else {
+                    FailbackState(originId = fb?.originId ?: pend.fromId, sinceElapsedMs = now)
+                }
             val wallNow = System.currentTimeMillis()
             val settings = failoverSettingsRepository.get()
             val recent =
