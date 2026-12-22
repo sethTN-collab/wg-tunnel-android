@@ -101,6 +101,7 @@ class FailoverCoordinator(
     private data class FailbackState(
         val originId: Int,
         val sinceElapsedMs: Long,
+        val attempts: Int = 0,
     )
 
     @Volatile private var episode: Episode? = null
@@ -125,6 +126,9 @@ class FailoverCoordinator(
         const val HANDOVER_GRACE_MS = 5_000L
         const val PENDING_TTL_MS = 60_000L
         const val FAILBACK_HOLD_DOWN_MS = 30 * 60_000L
+        // Review H-5: cap fail-back retries per episode so a dead origin cannot
+        // drain the shared budget (Ben's call: one shared pool) forever.
+        const val MAX_FAILBACK_ATTEMPTS_PER_EPISODE = 2
     }
 
     private val bound = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -162,8 +166,14 @@ class FailoverCoordinator(
             .distinctUntilChanged()
             .onEach {
                 lastNetworkChangeElapsedMs = SystemClock.elapsedRealtime()
-                // fail-back is scoped to the network context the fail-over happened on
-                failback = null
+                // Review: clearing fail-back on network change defeated the return path
+                // precisely when the origin may be reachable again. Re-arm the hold-down
+                // clock instead; launchFailback re-validates network eligibility under
+                // the lock (FailoverPolicy.matchesCurrentNetwork).
+                val fb = failback
+                if (fb != null) {
+                    failback = fb.copy(sinceElapsedMs = SystemClock.elapsedRealtime())
+                }
             }
             .launchIn(scope)
 
@@ -282,8 +292,12 @@ class FailoverCoordinator(
                 failback = null // back on the original by other means (user/auto-tunnel)
             } else {
                 val settingsNow = snap.settings
-                if (settingsNow.enabled && episode == null &&
-                    active.values.first().transportState is Tunnel.State.Up.Healthy &&
+                val healthyNow = active.values.first().transportState is Tunnel.State.Up.Healthy
+                if (!healthyNow) {
+                    // Review: the hold-down must measure SUSTAINED health, not time
+                    // since the switch — re-anchor the clock while the fallback flaps.
+                    failback = fb.copy(sinceElapsedMs = now)
+                } else if (settingsNow.enabled && episode == null &&
                     now - fb.sinceElapsedMs >= FAILBACK_HOLD_DOWN_MS &&
                     (lastUserActionElapsedMs < 0 || lastUserActionElapsedMs < fb.sinceElapsedMs) &&
                     (lastNetworkChangeElapsedMs < 0 || lastNetworkChangeElapsedMs < fb.sinceElapsedMs) &&
@@ -575,6 +589,24 @@ class FailoverCoordinator(
                     failback = null
                     return@exclusively
                 }
+                // Review H-14: fail-back must respect the same eligibility policy as
+                // fail-over — opt-in flag and current-network binding.
+                if (originCfg != null &&
+                    (!originCfg.failoverEligible ||
+                        !FailoverPolicy.matchesCurrentNetwork(originCfg, currentNetworkContext()))
+                ) {
+                    log.d { "Failover: fail-back skipped, origin not eligible on this network" }
+                    failback = null
+                    return@exclusively
+                }
+                // Review H-7/AND-2: never stop->start the HEALTHY fallback for an
+                // origin that is cooling down (the last-resort path would bounce it).
+                // Defer instead: keep armed, retry after another hold-down.
+                if ((cooldownUntilElapsedMs[originId] ?: 0L) > SystemClock.elapsedRealtime()) {
+                    log.d { "Failover: fail-back deferred, origin in cooldown" }
+                    failback = fb.copy(sinceElapsedMs = SystemClock.elapsedRealtime())
+                    return@exclusively
+                }
                 val origin = tunnelRepository.getById(originId)
                 if (origin == null || safeParse { origin.getConfig() } == null) {
                     failback = null // original tunnel deleted or unparsable
@@ -612,6 +644,21 @@ class FailoverCoordinator(
                 }
                 cooldownUntilElapsedMs[tunnelId] =
                     SystemClock.elapsedRealtime() + settings.perTunnelCooldownSec * 1000L
+                // Review H-5: cap fail-back retries per episode so a dead origin cannot
+                // drain the shared budget forever. On cap, disarm until the next
+                // forward fail-over or user action.
+                if (p.isFailback) {
+                    val fb = failback
+                    if (fb != null && fb.originId == tunnelId) {
+                        val attempts = fb.attempts + 1
+                        failback =
+                            if (attempts >= MAX_FAILBACK_ATTEMPTS_PER_EPISODE) null
+                            else fb.copy(
+                                attempts = attempts,
+                                sinceElapsedMs = SystemClock.elapsedRealtime(),
+                            )
+                    }
+                }
                 // count failed ATTEMPTS against the persisted budget too (not just successes)
                 val wallNow = System.currentTimeMillis()
                 val recent =
@@ -647,6 +694,7 @@ class FailoverCoordinator(
             // currency check under the lock: only finalize if this pending is still the live one
             // and the active tunnel really is the candidate (no phantom failovers)
             var confirmed = false
+            var isRevert = false
             tunnelCoordinator.exclusively {
                 val p = pending
                 if (p != null && p.currentId == pend.currentId &&
@@ -654,21 +702,27 @@ class FailoverCoordinator(
                 ) {
                     pending = null
                     confirmed = true
+                    // Review H-6/F-10: a revert after a failed fail-back (back to the tunnel we
+                    // started from) is NOT a switch — it must not charge the shared budget or
+                    // notify as one. Bookkeeping moved under the lock (review F-14/F-18).
+                    isRevert = pend.isFailback && pend.currentId == pend.fromId
+                    episode = null
+                    val now = SystemClock.elapsedRealtime()
+                    val fb = failback
+                    failback =
+                        if (pend.isFailback) {
+                            if (pend.currentId == fb?.originId) null else fb
+                        } else {
+                            FailbackState(originId = fb?.originId ?: pend.fromId, sinceElapsedMs = now)
+                        }
                 }
             }
             if (!confirmed) return@launch
-            episode = null
+            if (isRevert) {
+                log.i { "Failover: reverted to id=${pend.currentId} after failed fail-back (no budget charge)" }
+                return@launch
+            }
             val now = SystemClock.elapsedRealtime()
-            // Fail-back bookkeeping: a confirmed return to the original disarms; a revert to the
-            // fallback after a failed attempt stays armed (hold-down clock was reset at attempt
-            // start); a forward fail-over (re)arms fail-back to the original tunnel.
-            val fb = failback
-            failback =
-                if (pend.isFailback) {
-                    if (pend.currentId == fb?.originId) null else fb
-                } else {
-                    FailbackState(originId = fb?.originId ?: pend.fromId, sinceElapsedMs = now)
-                }
             val wallNow = System.currentTimeMillis()
             val settings = failoverSettingsRepository.get()
             val recent =
