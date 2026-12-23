@@ -46,4 +46,7 @@ interface MonitoringSettingsDao {
 
     @Query("UPDATE monitoring_settings SET seamless_recovery_bounce_delay_sec = :seconds")
     suspend fun updateSeamlessRecoveryBounceDelay(seconds: Int)
+
+    @Query("UPDATE monitoring_settings SET ddns_recovery_enabled = :enabled")
+    suspend fun updateDdnsRecovery(enabled: Boolean)
 }

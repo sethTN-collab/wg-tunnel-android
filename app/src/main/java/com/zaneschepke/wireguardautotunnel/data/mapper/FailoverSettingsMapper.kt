@@ -18,6 +18,8 @@ fun Entity.toDomain(): Domain =
         bootId = bootId,
         recentFailovers =
             recentFailovers.split(',').mapNotNull { it.trim().toLongOrNull() },
+        failbackHoldDownSec = failbackHoldDownSec,
+        maxFailbackAttempts = maxFailbackAttempts,
     )
 
 fun Domain.toEntity(): Entity =
@@ -34,4 +36,6 @@ fun Domain.toEntity(): Entity =
         lastFailoverElapsedMs = lastFailoverElapsedMs,
         bootId = bootId,
         recentFailovers = recentFailovers.joinToString(","),
+        failbackHoldDownSec = failbackHoldDownSec,
+        maxFailbackAttempts = maxFailbackAttempts,
     )

@@ -11,6 +11,7 @@ fun Entity.toDomain(): Domain =
         isLocalLogsEnabled = isLocalLogsEnabled,
         seamlessRecoveryEnabled = seamlessRecoveryEnabled,
         seamlessRecoveryBounceDelaySec = seamlessRecoveryBounceDelaySec,
+        ddnsRecoveryEnabled = ddnsRecoveryEnabled,
     )
 
 fun Domain.toEntity(): Entity =
@@ -21,4 +22,5 @@ fun Domain.toEntity(): Entity =
         isLocalLogsEnabled = isLocalLogsEnabled,
         seamlessRecoveryEnabled = seamlessRecoveryEnabled,
         seamlessRecoveryBounceDelaySec = seamlessRecoveryBounceDelaySec,
+        ddnsRecoveryEnabled = ddnsRecoveryEnabled,
     )

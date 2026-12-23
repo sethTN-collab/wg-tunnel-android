@@ -20,6 +20,14 @@ interface FailoverSettingsRepository {
 
     suspend fun updatePerTunnelCooldown(seconds: Int)
 
+    suspend fun updateMaxFailoversPerWindow(max: Int)
+
+    suspend fun updateWindowSec(seconds: Int)
+
+    suspend fun updateFailbackHoldDownSec(seconds: Int)
+
+    suspend fun updateMaxFailbackAttempts(attempts: Int)
+
     suspend fun recordFailover(wallMs: Long, elapsedMs: Long, bootId: String, recent: List<Long>)
 
     suspend fun updateBootId(bootId: String)

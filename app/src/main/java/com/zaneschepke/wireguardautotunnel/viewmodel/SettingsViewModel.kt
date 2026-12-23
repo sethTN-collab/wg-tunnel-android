@@ -181,6 +181,28 @@ class SettingsViewModel(
         failoverRepository.updateFailureThreshold(seconds)
     }
 
+    fun setDdnsRecovery(enabled: Boolean) = intent { monitoringRepository.updateDdnsRecovery(enabled) }
+
+    fun setFailoverMaxPerWindow(max: Int) = intent { failoverRepository.updateMaxFailoversPerWindow(max) }
+
+    fun setFailoverWindowHours(hours: Int) = intent { failoverRepository.updateWindowSec(hours * 3600) }
+
+    fun setFailoverMinInterval(seconds: Int) = intent { failoverRepository.updateMinFailoverInterval(seconds) }
+
+    fun setFailoverCooldown(seconds: Int) = intent { failoverRepository.updatePerTunnelCooldown(seconds) }
+
+    fun setFailoverRecoveryAttempts(attempts: Int) = intent {
+        failoverRepository.updateRecoveryAttemptsThreshold(attempts)
+    }
+
+    fun setFailoverHoldDownMinutes(minutes: Int) = intent {
+        failoverRepository.updateFailbackHoldDownSec(minutes * 60)
+    }
+
+    fun setFailoverMaxAttempts(attempts: Int) = intent {
+        failoverRepository.updateMaxFailbackAttempts(attempts)
+    }
+
     fun setPacketTtl(ttl: Int?, restart: Boolean) = intent {
         settingsRepository.updatePacketTtl(ttl)
         if (restart) {

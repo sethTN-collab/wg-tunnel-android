@@ -17,4 +17,8 @@ data class MonitoringSettings(
     val seamlessRecoveryEnabled: Boolean = true,
     @ColumnInfo(name = "seamless_recovery_bounce_delay_sec", defaultValue = "30")
     val seamlessRecoveryBounceDelaySec: Int = 30,
+    // Ben 2026-12-22: app-wide DDNS recovery toggle (default ON). Effective per tunnel =
+    // this OR the per-tunnel is_ddns_tunnel flag, so one switch covers all tunnels.
+    @ColumnInfo(name = "ddns_recovery_enabled", defaultValue = "1")
+    val ddnsRecoveryEnabled: Boolean = true,
 )

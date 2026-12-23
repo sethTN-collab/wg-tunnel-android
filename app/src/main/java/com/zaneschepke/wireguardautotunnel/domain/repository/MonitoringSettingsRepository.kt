@@ -19,4 +19,6 @@ interface MonitoringSettingsRepository {
     suspend fun updateSeamlessRecovery(enabled: Boolean)
 
     suspend fun updateSeamlessRecoveryBounceDelay(seconds: Int)
+
+    suspend fun updateDdnsRecovery(enabled: Boolean)
 }

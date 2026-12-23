@@ -47,6 +47,26 @@ class RoomFailoverSettingsRepository(private val dao: FailoverSettingsDao) :
         dao.updatePerTunnelCooldown(seconds)
     }
 
+    override suspend fun updateMaxFailoversPerWindow(max: Int) {
+        dao.ensureRow()
+        dao.updateMaxFailoversPerWindow(max)
+    }
+
+    override suspend fun updateWindowSec(seconds: Int) {
+        dao.ensureRow()
+        dao.updateWindowSec(seconds)
+    }
+
+    override suspend fun updateFailbackHoldDownSec(seconds: Int) {
+        dao.ensureRow()
+        dao.updateFailbackHoldDownSec(seconds)
+    }
+
+    override suspend fun updateMaxFailbackAttempts(attempts: Int) {
+        dao.ensureRow()
+        dao.updateMaxFailbackAttempts(attempts)
+    }
+
     override suspend fun recordFailover(
         wallMs: Long,
         elapsedMs: Long,

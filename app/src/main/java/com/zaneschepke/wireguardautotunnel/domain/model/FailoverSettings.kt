@@ -9,7 +9,7 @@ package com.zaneschepke.wireguardautotunnel.domain.model
  */
 data class FailoverSettings(
     val id: Int = 0,
-    val enabled: Boolean = false,
+    val enabled: Boolean = true, // Ben 2026-12-22: ON by default
     val failureThresholdSec: Int = 180,
     val recoveryAttemptsThreshold: Int = 8,
     val minFailoverIntervalSec: Int = 300,
@@ -20,14 +20,20 @@ data class FailoverSettings(
     val lastFailoverElapsedMs: Long = 0L,
     val bootId: String = "",
     val recentFailovers: List<Long> = emptyList(),
+    val failbackHoldDownSec: Int = 1800,
+    val maxFailbackAttempts: Int = 2,
 ) {
     fun clamp(): FailoverSettings =
         copy(
-            failureThresholdSec = failureThresholdSec.coerceIn(30, 3600),
+            // floor 180s: below WireGuard RekeyAfterTime(120s)+margin the health check
+            // phantom-fires on healthy tunnels (round-1 C-2 / r3b S-2/S-8)
+            failureThresholdSec = failureThresholdSec.coerceIn(180, 3600),
             recoveryAttemptsThreshold = recoveryAttemptsThreshold.coerceIn(1, 64),
             minFailoverIntervalSec = minFailoverIntervalSec.coerceIn(60, 86400),
             perTunnelCooldownSec = perTunnelCooldownSec.coerceIn(300, 86400),
             maxFailoversPerWindow = maxFailoversPerWindow.coerceIn(1, 10),
             windowSec = windowSec.coerceIn(600, 604800),
+            failbackHoldDownSec = failbackHoldDownSec.coerceIn(300, 86400),
+            maxFailbackAttempts = maxFailbackAttempts.coerceIn(1, 10),
         )
 }

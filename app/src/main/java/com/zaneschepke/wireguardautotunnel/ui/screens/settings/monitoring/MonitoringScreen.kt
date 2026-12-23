@@ -137,6 +137,21 @@ fun MonitoringScreen(
                 options = SeamlessRecoveryBounceDelay.entries,
                 optionToString = { (it ?: SeamlessRecoveryBounceDelay.THIRTY).asString() },
             )
+            SurfaceRow(
+                leading = { Icon(Icons.Outlined.Autorenew, contentDescription = null) },
+                title = stringResource(R.string.ddns_recovery_all_title),
+                trailing = { modifier ->
+                    ThemedSwitch(
+                        checked = settingsState.monitoring.ddnsRecoveryEnabled,
+                        onClick = { settingsViewModel.setDdnsRecovery(it) },
+                        modifier = modifier,
+                    )
+                },
+                description = { DescriptionText(stringResource(R.string.ddns_recovery_all_desc)) },
+                onClick = {
+                    settingsViewModel.setDdnsRecovery(!settingsState.monitoring.ddnsRecoveryEnabled)
+                },
+            )
         }
         Column {
             GroupLabel(
@@ -170,8 +185,68 @@ fun MonitoringScreen(
                 onSelected = { selected ->
                     selected?.let { settingsViewModel.setFailoverThreshold(it) }
                 },
-                options = listOf(60, 120, 180, 300, 600),
+                options = listOf(180, 300, 600), // floor 180s: below WG RekeyAfterTime+margin = phantom fail-overs (C-2)
                 optionToString = { "$it s" },
+            )
+            LabeledDropdown(
+                title = stringResource(R.string.failover_max_per_window_title),
+                description = { DescriptionText(stringResource(R.string.failover_max_per_window_desc)) },
+                leading = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                currentValue = settingsState.failover.maxFailoversPerWindow,
+                onSelected = { it?.let { v -> settingsViewModel.setFailoverMaxPerWindow(v) } },
+                options = listOf(1, 2, 3, 5, 10),
+                optionToString = { "$it" },
+            )
+            LabeledDropdown(
+                title = stringResource(R.string.failover_window_hours_title),
+                description = { DescriptionText(stringResource(R.string.failover_window_hours_desc)) },
+                leading = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                currentValue = settingsState.failover.windowSec / 3600,
+                onSelected = { it?.let { v -> settingsViewModel.setFailoverWindowHours(v) } },
+                options = listOf(1, 3, 6, 12, 24),
+                optionToString = { "$it h" },
+            )
+            LabeledDropdown(
+                title = stringResource(R.string.failover_min_interval_title),
+                leading = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                currentValue = settingsState.failover.minFailoverIntervalSec,
+                onSelected = { it?.let { v -> settingsViewModel.setFailoverMinInterval(v) } },
+                options = listOf(60, 300, 600, 1800),
+                optionToString = { "$it s" },
+            )
+            LabeledDropdown(
+                title = stringResource(R.string.failover_cooldown_title),
+                leading = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                currentValue = settingsState.failover.perTunnelCooldownSec,
+                onSelected = { it?.let { v -> settingsViewModel.setFailoverCooldown(v) } },
+                options = listOf(300, 900, 1800, 3600),
+                optionToString = { "$it s" },
+            )
+            LabeledDropdown(
+                title = stringResource(R.string.failover_recovery_attempts_title),
+                leading = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                currentValue = settingsState.failover.recoveryAttemptsThreshold,
+                onSelected = { it?.let { v -> settingsViewModel.setFailoverRecoveryAttempts(v) } },
+                options = listOf(2, 4, 8, 16),
+                optionToString = { "$it" },
+            )
+            LabeledDropdown(
+                title = stringResource(R.string.failover_hold_down_minutes_title),
+                description = { DescriptionText(stringResource(R.string.failover_hold_down_minutes_desc)) },
+                leading = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                currentValue = settingsState.failover.failbackHoldDownSec / 60,
+                onSelected = { it?.let { v -> settingsViewModel.setFailoverHoldDownMinutes(v) } },
+                options = listOf(5, 15, 30, 60),
+                optionToString = { "$it min" },
+            )
+            LabeledDropdown(
+                title = stringResource(R.string.failover_max_attempts_title),
+                description = { DescriptionText(stringResource(R.string.failover_max_attempts_desc)) },
+                leading = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                currentValue = settingsState.failover.maxFailbackAttempts,
+                onSelected = { it?.let { v -> settingsViewModel.setFailoverMaxAttempts(v) } },
+                options = listOf(1, 2, 3),
+                optionToString = { "$it" },
             )
         }
     }

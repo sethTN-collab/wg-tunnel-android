@@ -302,7 +302,7 @@ class FailoverCoordinator(
                     // since the switch — re-anchor the clock while the fallback flaps.
                     failback = fb.copy(sinceElapsedMs = now)
                 } else if (settingsNow.enabled && episode == null &&
-                    now - fb.sinceElapsedMs >= FAILBACK_HOLD_DOWN_MS &&
+                    now - fb.sinceElapsedMs >= settingsNow.failbackHoldDownSec * 1000L && // user-settable (Ben 2026-12-22)
                     (lastUserActionElapsedMs < 0 || lastUserActionElapsedMs < fb.sinceElapsedMs) &&
                     (lastNetworkChangeElapsedMs < 0 || lastNetworkChangeElapsedMs <= fb.sinceElapsedMs) &&
                     backoffOk(settingsNow, now) && !budgetExhausted(settingsNow)
@@ -624,7 +624,7 @@ class FailoverCoordinator(
                 val now = SystemClock.elapsedRealtime()
                 // ux N-11: count attempts at LAUNCH — a hung origin start that dies
                 // via PENDING_TTL never emits StartFailed and would bypass the cap.
-                if (fb.attempts >= MAX_FAILBACK_ATTEMPTS_PER_EPISODE) {
+                if (fb.attempts >= settings.maxFailbackAttempts) { // user-settable (Ben 2026-12-22)
                     log.d { "Failover: fail-back attempt cap reached; disarming until next forward fail-over" }
                     failback = null
                     return@exclusively

@@ -560,6 +560,19 @@
     <string name="failover_threshold_summary">How long the active tunnel must be unhealthy before failing over.</string>
     <string name="failover_eligible_title">Eligible for fail-over</string>
     <string name="failover_eligible_description">This tunnel may be selected automatically when the active tunnel fails.</string>
+    <string name="ddns_recovery_all_title">DDNS recovery (all tunnels)</string>
+    <string name="ddns_recovery_all_desc">Re-resolve tunnel endpoint hostnames automatically when a server address changes. Applies to every tunnel; per-tunnel DDNS switches still work as additional opt-ins.</string>
+    <string name="failover_max_per_window_title">Max fail-overs per window</string>
+    <string name="failover_max_per_window_desc">Fail-over budget: how many switches are allowed inside the budget window before fail-over holds.</string>
+    <string name="failover_window_hours_title">Budget window (hours)</string>
+    <string name="failover_window_hours_desc">Length of the sliding budget window.</string>
+    <string name="failover_min_interval_title">Min interval between fail-overs (s)</string>
+    <string name="failover_cooldown_title">Per-tunnel cooldown (s)</string>
+    <string name="failover_recovery_attempts_title">Recovery attempts before fail-over</string>
+    <string name="failover_hold_down_minutes_title">Fail-back delay (minutes)</string>
+    <string name="failover_hold_down_minutes_desc">How long the fallback must be healthy before automatically switching back to the original tunnel.</string>
+    <string name="failover_max_attempts_title">Max fail-back attempts</string>
+    <string name="failover_max_attempts_desc">Fail-back retries per episode before it disarms until the next fail-over.</string>
     <string name="notification_connection_failover">fail-over</string>
 
     <string name="notification_ipv6_recovery_message">
@@ -761,7 +774,7 @@
     <string name="invalid_bssid_format">Invalid BSSID format</string>
     <string name="trusted_bssid">Trusted BSSID</string>
     <string name="trusted_bssid_desc">Access points that disable the tunnel</string>
-    <string name="wildcard_bssid_desc">Supports * and ! for blacklisting</string>ter network changes before
+    <string name="wildcard_bssid_desc">Supports * and ! for blacklisting</string>
     <string name="captive_portal_desc">Keeps tunnels disabled until captive portal is completed</string>
     <string name="wifi_without_internet_as_mobile">Treat unusable Wi-Fi as mobile data</string>
     <string name="android_auto_settle">Delay switching on Android Auto</string>

@@ -35,6 +35,18 @@ interface FailoverSettingsDao {
     @Query("UPDATE failover_settings SET per_tunnel_cooldown_sec = :seconds")
     suspend fun updatePerTunnelCooldown(seconds: Int)
 
+    @Query("UPDATE failover_settings SET max_failovers_per_window = :max")
+    suspend fun updateMaxFailoversPerWindow(max: Int)
+
+    @Query("UPDATE failover_settings SET window_sec = :seconds")
+    suspend fun updateWindowSec(seconds: Int)
+
+    @Query("UPDATE failover_settings SET failback_hold_down_sec = :seconds")
+    suspend fun updateFailbackHoldDownSec(seconds: Int)
+
+    @Query("UPDATE failover_settings SET max_failback_attempts = :attempts")
+    suspend fun updateMaxFailbackAttempts(attempts: Int)
+
     @Query(
         "UPDATE failover_settings SET last_failover_wall_ms = :wallMs, last_failover_elapsed_ms = :elapsedMs, boot_id = :bootId, recent_failovers = :recent"
     )

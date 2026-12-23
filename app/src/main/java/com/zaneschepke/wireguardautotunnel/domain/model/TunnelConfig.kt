@@ -91,7 +91,7 @@ data class TunnelConfig(
             get() = entry?.backendIpStrategy() ?: ipStrategy
 
         override val entryDynamicDnsRecovery: Boolean
-            get() = entry?.isDDNSTunnel == true
+            get() = monitoringSettings.ddnsRecoveryEnabled || entry?.isDDNSTunnel == true
 
         override val features: Set<Tunnel.Feature>
             get() = buildSet {
@@ -105,7 +105,7 @@ data class TunnelConfig(
                 add(
                     Tunnel.Feature.Recovery(
                         seamlessRecovery = monitoringSettings.seamlessRecoveryEnabled,
-                        dynamicDnsRecovery = config.isDDNSTunnel,
+                        dynamicDnsRecovery = monitoringSettings.ddnsRecoveryEnabled || config.isDDNSTunnel,
                         ipv4Fallback = config.isIpv6Preferred,
                         ipv6Recovery = config.ipv6RestoreEnabled,
                         bounceDelaySeconds = monitoringSettings.seamlessRecoveryBounceDelaySec,

@@ -72,7 +72,8 @@ val databaseModule = module {
                 MIGRATION_44_45,
                 MIGRATION_48_49,
             )
-            .fallbackToDestructiveMigration(true)
+            // r3b S-1: fail CLOSED on any missing migration path — the DB holds tunnel
+            // private keys; a silent destructive wipe on upgrade is unacceptable.
             .addCallback(get())
             .build()
     }
