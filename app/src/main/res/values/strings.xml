@@ -561,7 +561,7 @@
     <string name="failover_eligible_title">Eligible for fail-over</string>
     <string name="failover_eligible_description">This tunnel may be selected automatically when the active tunnel fails.</string>
     <string name="ddns_recovery_all_title">DDNS recovery (all tunnels)</string>
-    <string name="ddns_recovery_all_desc">Re-resolve tunnel endpoint hostnames automatically when a server address changes. Applies to every tunnel; per-tunnel switches in a tunnel's settings exclude individual tunnels (opt-out).</string>
+    <string name="ddns_recovery_all_desc">Re-resolve tunnel endpoint hostnames automatically when a server address changes. Applies to every tunnel; per-tunnel switches in tunnel settings exclude individual tunnels (opt-out).</string>
     <string name="failover_max_per_window_title">Max fail-overs per window</string>
     <string name="failover_max_per_window_desc">Fail-over budget: how many switches are allowed inside the budget window before fail-over holds.</string>
     <string name="failover_window_hours_title">Budget window (hours)</string>
