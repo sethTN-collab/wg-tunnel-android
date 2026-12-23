@@ -165,14 +165,18 @@ class FailoverCoordinator(
             .map { it?.activeNetwork }
             .distinctUntilChanged()
             .onEach {
-                lastNetworkChangeElapsedMs = SystemClock.elapsedRealtime()
+                // R2-11: ONE timestamp for both the gate and the re-arm — two
+                // separate clock reads plus a strict `<` gate could freeze
+                // fail-back permanently after any network change.
+                val now = SystemClock.elapsedRealtime()
+                lastNetworkChangeElapsedMs = now
                 // Review: clearing fail-back on network change defeated the return path
                 // precisely when the origin may be reachable again. Re-arm the hold-down
                 // clock instead; launchFailback re-validates network eligibility under
                 // the lock (FailoverPolicy.matchesCurrentNetwork).
                 val fb = failback
                 if (fb != null) {
-                    failback = fb.copy(sinceElapsedMs = SystemClock.elapsedRealtime())
+                    failback = fb.copy(sinceElapsedMs = now)
                 }
             }
             .launchIn(scope)
@@ -300,7 +304,7 @@ class FailoverCoordinator(
                 } else if (settingsNow.enabled && episode == null &&
                     now - fb.sinceElapsedMs >= FAILBACK_HOLD_DOWN_MS &&
                     (lastUserActionElapsedMs < 0 || lastUserActionElapsedMs < fb.sinceElapsedMs) &&
-                    (lastNetworkChangeElapsedMs < 0 || lastNetworkChangeElapsedMs < fb.sinceElapsedMs) &&
+                    (lastNetworkChangeElapsedMs < 0 || lastNetworkChangeElapsedMs <= fb.sinceElapsedMs) &&
                     backoffOk(settingsNow, now) && !budgetExhausted(settingsNow)
                 ) {
                     launchFailback(fb.originId, activeIdNow, snap)
@@ -589,14 +593,15 @@ class FailoverCoordinator(
                     failback = null
                     return@exclusively
                 }
-                // Review H-14: fail-back must respect the same eligibility policy as
-                // fail-over — opt-in flag and current-network binding.
+                // Review H-14/R2-12: fail-back must respect the same eligibility policy as
+                // fail-over — opt-in flag and current-network binding. On mismatch DEFER
+                // (re-arm the clock) like the cooldown path, never permanently disarm.
                 if (originCfg != null &&
                     (!originCfg.failoverEligible ||
                         !FailoverPolicy.matchesCurrentNetwork(originCfg, currentNetworkContext()))
                 ) {
-                    log.d { "Failover: fail-back skipped, origin not eligible on this network" }
-                    failback = null
+                    log.d { "Failover: fail-back deferred, origin not eligible on this network" }
+                    failback = fb.copy(sinceElapsedMs = SystemClock.elapsedRealtime())
                     return@exclusively
                 }
                 // Review H-7/AND-2: never stop->start the HEALTHY fallback for an
@@ -613,9 +618,16 @@ class FailoverCoordinator(
                     return@exclusively
                 }
                 val now = SystemClock.elapsedRealtime()
+                // ux N-11: count attempts at LAUNCH — a hung origin start that dies
+                // via PENDING_TTL never emits StartFailed and would bypass the cap.
+                if (fb.attempts >= MAX_FAILBACK_ATTEMPTS_PER_EPISODE) {
+                    log.d { "Failover: fail-back attempt cap reached; disarming until next forward fail-over" }
+                    failback = null
+                    return@exclusively
+                }
                 pending = PendingFailover(currentId, listOf(originId), null, now, isFailback = true)
                 // reset the hold-down clock: a failed attempt retries after another full window
-                failback = fb.copy(sinceElapsedMs = now)
+                failback = fb.copy(sinceElapsedMs = now, attempts = fb.attempts + 1)
                 log.i { "Failover: fail-back attempt from tunnel $currentId to original $originId" }
                 hold = startNextCandidate(ex, currentId, listOf(originId), settings)
             }
@@ -644,33 +656,23 @@ class FailoverCoordinator(
                 }
                 cooldownUntilElapsedMs[tunnelId] =
                     SystemClock.elapsedRealtime() + settings.perTunnelCooldownSec * 1000L
-                // Review H-5: cap fail-back retries per episode so a dead origin cannot
-                // drain the shared budget forever. On cap, disarm until the next
-                // forward fail-over or user action.
-                if (p.isFailback) {
-                    val fb = failback
-                    if (fb != null && fb.originId == tunnelId) {
-                        val attempts = fb.attempts + 1
-                        failback =
-                            if (attempts >= MAX_FAILBACK_ATTEMPTS_PER_EPISODE) null
-                            else fb.copy(
-                                attempts = attempts,
-                                sinceElapsedMs = SystemClock.elapsedRealtime(),
-                            )
-                    }
+                // R2-4 (4/4 models): failed fail-back attempts must NOT charge the
+                // shared pool — the retry cap bounds attempts, not charges. Count
+                // them only in FailbackState.attempts (incremented at launch).
+                if (!p.isFailback) {
+                    // count failed ATTEMPTS against the persisted budget too (not just successes)
+                    val wallNow = System.currentTimeMillis()
+                    val recent =
+                        (settings.recentFailovers + wallNow).filter {
+                            wallNow - it <= settings.windowSec * 1000L
+                        }
+                    failoverSettingsRepository.recordFailover(
+                        wallNow,
+                        SystemClock.elapsedRealtime(),
+                        bootId,
+                        recent,
+                    )
                 }
-                // count failed ATTEMPTS against the persisted budget too (not just successes)
-                val wallNow = System.currentTimeMillis()
-                val recent =
-                    (settings.recentFailovers + wallNow).filter {
-                        wallNow - it <= settings.windowSec * 1000L
-                    }
-                failoverSettingsRepository.recordFailover(
-                    wallNow,
-                    SystemClock.elapsedRealtime(),
-                    bootId,
-                    recent,
-                )
                 // re-run the full gate set on the advancement path too
                 if (!settings.enabled) return@exclusively
                 if (!tunnelProvider.backendStatus.value.killSwitch.enabled) {
