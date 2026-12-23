@@ -89,10 +89,6 @@ configure<ApplicationExtension> {
     }
 
     buildTypes {
-        packaging.jniLibs.keepDebugSymbols.addAll(
-            listOf("libwg-go.so", "libwg-quick.so", "libwg.so"),
-        )
-
         release {
             isDebuggable = false
             isMinifyEnabled = true
@@ -111,6 +107,10 @@ configure<ApplicationExtension> {
         }
 
         debug {
+            // r3b S-7/S3B-26: debug symbols stay out of release APKs
+            packaging.jniLibs.keepDebugSymbols.addAll(
+                listOf("libwg-go.so", "libwg-quick.so", "libwg.so"),
+            )
             applicationIdSuffix = ".debug"
             resValue("string", "app_name", "WG Tunnel Debug")
             isDebuggable = true
