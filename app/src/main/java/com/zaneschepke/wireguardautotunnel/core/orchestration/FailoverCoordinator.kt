@@ -408,9 +408,13 @@ class FailoverCoordinator(
         if (settings.lastFailoverWallMs > 0 &&
             wallNow - settings.lastFailoverWallMs < settings.minFailoverIntervalSec * 1000L
         ) return false
-        if (settings.bootId == bootId && settings.lastFailoverElapsedMs > 0 &&
-            nowElapsedMs - settings.lastFailoverElapsedMs < settings.minFailoverIntervalSec * 1000L
-        ) return false
+        if (settings.bootId == bootId && settings.lastFailoverElapsedMs > 0) {
+            // R3 (N7): after a reboot the persisted anchor belongs to the previous
+            // boot — a NEGATIVE delta means "anchor from before this boot" and must
+            // NOT block (it deadlocked fail-over until uptime passed the old anchor).
+            val delta = nowElapsedMs - settings.lastFailoverElapsedMs
+            if (delta >= 0 && delta < settings.minFailoverIntervalSec * 1000L) return false
+        }
         return true
     }
 
@@ -707,13 +711,18 @@ class FailoverCoordinator(
                     // Review H-6/F-10: a revert after a failed fail-back (back to the tunnel we
                     // started from) is NOT a switch — it must not charge the shared budget or
                     // notify as one. Bookkeeping moved under the lock (review F-14/F-18).
-                    isRevert = pend.isFailback && pend.currentId == pend.fromId
+                    // R3 (F6/F-17): reverting to the origin tunnel is not a switch —
+                    // no budget charge, no "switched A->A" notification — for BOTH
+                    // the fail-back revert and the forward last-resort restart.
+                    isRevert = pend.currentId == pend.fromId
                     episode = null
                     val now = SystemClock.elapsedRealtime()
                     val fb = failback
                     failback =
                         if (pend.isFailback) {
                             if (pend.currentId == fb?.originId) null else fb
+                        } else if (pend.currentId == pend.fromId) {
+                            null // R3: revert-to-origin — the origin IS active; arm nothing
                         } else {
                             FailbackState(originId = fb?.originId ?: pend.fromId, sinceElapsedMs = now)
                         }
