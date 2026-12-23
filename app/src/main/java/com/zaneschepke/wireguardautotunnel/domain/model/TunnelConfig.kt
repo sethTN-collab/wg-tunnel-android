@@ -23,7 +23,7 @@ data class TunnelConfig(
     val isMetered: Boolean = false,
     val ipv6RestoreEnabled: Boolean = false,
     val tunnelBSSIDs: List<String> = emptyList(),
-    val isDDNSTunnel: Boolean = false,
+    val isDDNSTunnel: Boolean = false, // Ben 2026-12-22: true = opt OUT of app-wide DDNS recovery
     val groupId: Int? = null,
     val entryTunnelId: Int? = null,
     val failoverEligible: Boolean = false,
@@ -90,8 +90,10 @@ data class TunnelConfig(
         override val entryIpStrategy: Tunnel.IpStrategy
             get() = entry?.backendIpStrategy() ?: ipStrategy
 
+        // Ben 2026-12-22: per-tunnel isDDNSTunnel is an OPT-OUT — effective DDNS recovery =
+        // app-wide toggle AND NOT this tunnel's opt-out flag.
         override val entryDynamicDnsRecovery: Boolean
-            get() = monitoringSettings.ddnsRecoveryEnabled || entry?.isDDNSTunnel == true
+            get() = monitoringSettings.ddnsRecoveryEnabled && entry?.isDDNSTunnel != true
 
         override val features: Set<Tunnel.Feature>
             get() = buildSet {
@@ -105,7 +107,7 @@ data class TunnelConfig(
                 add(
                     Tunnel.Feature.Recovery(
                         seamlessRecovery = monitoringSettings.seamlessRecoveryEnabled,
-                        dynamicDnsRecovery = monitoringSettings.ddnsRecoveryEnabled || config.isDDNSTunnel,
+                        dynamicDnsRecovery = monitoringSettings.ddnsRecoveryEnabled && !config.isDDNSTunnel,
                         ipv4Fallback = config.isIpv6Preferred,
                         ipv6Recovery = config.ipv6RestoreEnabled,
                         bounceDelaySeconds = monitoringSettings.seamlessRecoveryBounceDelaySec,
