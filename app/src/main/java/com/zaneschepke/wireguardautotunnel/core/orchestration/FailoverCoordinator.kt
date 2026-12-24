@@ -152,6 +152,9 @@ class FailoverCoordinator(
             .filter { it.source == TunnelActionSource.USER }
             .onEach {
                 lastUserActionElapsedMs = SystemClock.elapsedRealtime()
+                // R4 (review): an explicit USER stop must not later anchor a hard-down fail-over
+                // episode — clear the last-active anchor so size 1->0 after a user stop is a no-op.
+                lastActiveId = null
                 // an explicit user action cancels any in-flight fail-over and disarms fail-back
                 failback = null
                 val s = scope

@@ -99,7 +99,7 @@ import com.zaneschepke.wireguardautotunnel.data.entity.TunnelGroup
             AutoMigration(from = 46, to = 47),
             AutoMigration(from = 47, to = 48, spec = KillSwitchMigration::class),
             AutoMigration(from = 49, to = 50, spec = FailoverSettingsMigration::class),
-            AutoMigration(from = 50, to = 51), // adds monitoring_settings.ddns_recovery_enabled + failover_settings.failback_hold_down_sec/max_failback_attempts
+            AutoMigration(from = 50, to = 51, spec = DdnsOptOutMigration::class), // adds monitoring_settings.ddns_recovery_enabled + failover_settings.failback_hold_down_sec/max_failback_attempts
         ],
     exportSchema = true,
 )
@@ -139,7 +139,17 @@ class RemoveLegacySettingColumnsMigration : AutoMigrationSpec
 /** Seeds the singleton failover_settings row on upgrade (AutoMigration creates the table empty). */
 class FailoverSettingsMigration : AutoMigrationSpec {
     override fun onPostMigrate(db: SupportSQLiteDatabase) {
-        db.execSQL("INSERT OR IGNORE INTO failover_settings (id) VALUES (1)")
+        // R4 (review): schema-50 default was enabled=0, so an id-only insert gave upgraders
+        // fail-over OFF while fresh installs get ON. Seed explicitly ON (Ben's decision).
+        db.execSQL("INSERT OR IGNORE INTO failover_settings (id, enabled) VALUES (1, 1)")
+    }
+}
+
+/** R4 (review): is_ddns_tunnel semantics flipped from opt-IN to opt-OUT (Ben 2026-12-22).
+ *  Invert existing rows so users who opted in keep DDNS recovery after upgrade. */
+class DdnsOptOutMigration : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE tunnel_config SET is_ddns_tunnel = 1 - is_ddns_tunnel")
     }
 }
 
