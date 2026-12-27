@@ -463,10 +463,10 @@ class FailoverCoordinator(
                 ) {
                     return@exclusively
                 }
-                if (!status.killSwitch.enabled) {
-                    hold = HoldReason.NO_KILL_SWITCH
-                    return@exclusively
-                }
+                // Ben 2026-12-27: kill switch NOT required for fail-over anymore (home LAN has no
+                // hairpin to the WAN endpoint, so the family runs VPN off at home and the kill
+                // switch is off; fail-over must still work when the tunnel IS up and dies).
+                // Accepted: brief leak window while switching without a blocking firewall.
                 if (budgetExhausted(settings)) {
                     hold = HoldReason.BUDGET_EXHAUSTED
                     return@exclusively
@@ -579,10 +579,10 @@ class FailoverCoordinator(
                     failback = null // user took control since the fail-over completed
                     return@exclusively
                 }
-                if (!status.killSwitch.enabled) {
-                    hold = HoldReason.NO_KILL_SWITCH
-                    return@exclusively
-                }
+                // Ben 2026-12-27: kill switch NOT required for fail-over anymore (home LAN has no
+                // hairpin to the WAN endpoint, so the family runs VPN off at home and the kill
+                // switch is off; fail-over must still work when the tunnel IS up and dies).
+                // Accepted: brief leak window while switching without a blocking firewall.
                 if (budgetExhausted(settings)) {
                     hold = HoldReason.BUDGET_EXHAUSTED
                     return@exclusively
@@ -682,11 +682,7 @@ class FailoverCoordinator(
                 }
                 // re-run the full gate set on the advancement path too
                 if (!settings.enabled) return@exclusively
-                if (!tunnelProvider.backendStatus.value.killSwitch.enabled) {
-                    pending = null
-                    hold = HoldReason.NO_KILL_SWITCH
-                    return@exclusively
-                }
+                // Ben 2026-12-27: kill switch not required (see other gate sites).
                 if (budgetExhausted(settings)) {
                     pending = null
                     hold = HoldReason.BUDGET_EXHAUSTED
