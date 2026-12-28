@@ -314,6 +314,7 @@ class SharedAppViewModel(
                     if (unprotected) "VPN paused for $minutes min (internet allowed during pause)"
                     else "VPN paused for $minutes min (kill switch blocks traffic)"
                 ),
+                type = ToastType.Info,
             )
         )
     }

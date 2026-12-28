@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.weight
+import androidx.compose.material3.Button
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -345,19 +351,20 @@ fun TunnelsScreen(sharedViewModel: SharedAppViewModel = koinActivityViewModel())
 
     var showPauseDialog by remember { mutableStateOf(false) }
 
-    TunnelList(
-        uiState,
-        Modifier.fillMaxSize().weight(1f),
-        sharedViewModel,
-        onAddTunnel = { showImportSheet = true },
-    )
-
     // TunBridge fork (Ben 2026-12-27): timed pause with auto-resume
-    Button(
-        onClick = { showPauseDialog = true },
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-    ) {
-        Text("Pause VPN…")
+    Column(modifier = Modifier.fillMaxSize()) {
+        TunnelList(
+            uiState,
+            Modifier.weight(1f),
+            sharedViewModel,
+            onAddTunnel = { showImportSheet = true },
+        )
+        Button(
+            onClick = { showPauseDialog = true },
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+        ) {
+            Text("Pause VPN…")
+        }
     }
 
     if (showPauseDialog) {
