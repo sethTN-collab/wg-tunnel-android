@@ -16,6 +16,7 @@ import com.zaneschepke.wireguardautotunnel.service.widget.TunnelWidgetRefresher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,8 @@ class AppBoostrapCoordinator(
     private val dnsSettingsCoordinator: DnsSettingsCoordinator,
     private val logReader: LogReader,
     private val notificationService: TunnelNotificationService,
+    private val killSwitchAutomation: Lazy<KillSwitchAutomationCoordinator>,
+    private val appScope: CoroutineScope,
 ) {
 
     private val _isReady = MutableStateFlow(false)
@@ -87,6 +90,12 @@ class AppBoostrapCoordinator(
 
     private suspend fun restoreBackendConfiguration() {
         val killSwitch = lockdownRepository.getLockdownSettings()
+        // TunBridge fork (Ben 2026-12-27): when the per-device automation flag is on, the
+        // KillSwitchAutomationCoordinator owns the kill switch from boot (network/pause aware).
+        if (killSwitch.automationEnabled) {
+            killSwitchAutomation.value.start(appScope)
+            return
+        }
         if (!killSwitch.enabled) return
         tunnelProvider.applyKillSwitch(killSwitch).onFailure {
             log.w(it) { "Failed to restore the kill switch on startup" }

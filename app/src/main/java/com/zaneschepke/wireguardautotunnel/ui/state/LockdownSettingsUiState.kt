@@ -9,4 +9,7 @@ data class LockdownSettingsUiState(
     val bypassLan: Boolean = false,
     val isLoading: Boolean = true,
     val showSaveModal: Boolean = false,
+    // TunBridge fork: kill-switch automation (per-device master flag, default off)
+    val automationEnabled: Boolean = false,
+    val unprotectedSSIDsText: String = "",
 )

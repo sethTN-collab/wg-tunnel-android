@@ -343,10 +343,47 @@ fun TunnelsScreen(sharedViewModel: SharedAppViewModel = koinActivityViewModel())
         )
     }
 
+    var showPauseDialog by remember { mutableStateOf(false) }
+
     TunnelList(
         uiState,
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().weight(1f),
         sharedViewModel,
         onAddTunnel = { showImportSheet = true },
     )
+
+    // TunBridge fork (Ben 2026-12-27): timed pause with auto-resume
+    Button(
+        onClick = { showPauseDialog = true },
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+    ) {
+        Text("Pause VPN…")
+    }
+
+    if (showPauseDialog) {
+        InfoDialog(
+            onDismiss = { showPauseDialog = false },
+            onAttest = { showPauseDialog = false },
+            title = "Pause VPN",
+            confirmText = "Close",
+            body = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 60).forEach { mins ->
+                        Button(onClick = {
+                            sharedViewModel.pauseVpn(mins, unprotected = false)
+                            showPauseDialog = false
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("$mins min (blocked — kill switch on)")
+                        }
+                        Button(onClick = {
+                            sharedViewModel.pauseVpn(mins, unprotected = true)
+                            showPauseDialog = false
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("$mins min (internet allowed — unprotected)")
+                        }
+                    }
+                }
+            },
+        )
+    }
 }

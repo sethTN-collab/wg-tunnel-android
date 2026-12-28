@@ -1,5 +1,7 @@
 package com.zaneschepke.wireguardautotunnel.core.orchestration
 
+import android.os.SystemClock
+
 import co.touchlab.kermit.Logger
 import com.dokar.sonner.ToastType
 import com.wgtunnel.backend.model.BackendMode
@@ -60,7 +62,7 @@ class TunnelCoordinator(
     monitoringSettingsRepository: MonitoringSettingsRepository,
     globalEffectRepository: GlobalEffectRepository,
     proxyRepository: ProxySettingsRepository,
-    lockdownModeRepository: LockdownSettingsRepository,
+    private val lockdownModeRepository: LockdownSettingsRepository,
     private val appStateRepository: AppStateRepository,
     private val strictSplitDefaults: StrictSplitDefaults,
     scope: CoroutineScope,
@@ -278,6 +280,29 @@ class TunnelCoordinator(
             }
             stopActiveTunnelsInternal(source, persistLastActive = true)
         }
+
+    // TunBridge fork (Ben 2026-12-27): timed, auto-resuming VPN pause. The pause window is
+    // persisted (elapsedRealtime) so a reboot mid-pause is handled by KillSwitchAutomationCoordinator,
+    // which clears it on expiry and re-evaluates the kill switch.
+    suspend fun pauseVpn(minutes: Int, unprotected: Boolean) =
+        tunnelMutex.withLock {
+            markUserOverride()
+            val s = lockdownModeRepository.getLockdownSettings()
+            lockdownModeRepository.upsert(
+                s.copy(
+                    pauseUntilElapsedMs = SystemClock.elapsedRealtime() + minutes * 60_000L,
+                    pauseUnprotected = unprotected,
+                )
+            )
+            stopActiveTunnelsInternal(TunnelActionSource.USER, persistLastActive = true)
+        }
+
+    suspend fun resumeVpnPause() {
+        val s = lockdownModeRepository.getLockdownSettings()
+        if (s.pauseUntilElapsedMs > 0) {
+            lockdownModeRepository.upsert(s.copy(pauseUntilElapsedMs = 0, pauseUnprotected = false))
+        }
+    }
 
     private suspend fun startTunnelInternal(
         tunnelConfig: TunnelConfig,

@@ -4,6 +4,7 @@ import com.zaneschepke.wireguardautotunnel.core.orchestration.AppBoostrapCoordin
 import com.zaneschepke.wireguardautotunnel.core.orchestration.AutoTunnelCoordinator
 import com.zaneschepke.wireguardautotunnel.core.orchestration.DnsSettingsCoordinator
 import com.zaneschepke.wireguardautotunnel.core.orchestration.FailoverCoordinator
+import com.zaneschepke.wireguardautotunnel.core.orchestration.KillSwitchAutomationCoordinator
 import com.zaneschepke.wireguardautotunnel.core.orchestration.FileExportCoordinator
 import com.zaneschepke.wireguardautotunnel.core.orchestration.NotificationActionCoordinator
 import com.zaneschepke.wireguardautotunnel.core.orchestration.ShortcutCoordinator
@@ -11,6 +12,7 @@ import com.zaneschepke.wireguardautotunnel.core.orchestration.StartupCoordinator
 import com.zaneschepke.wireguardautotunnel.core.orchestration.TunnelBackendCoordinator
 import com.zaneschepke.wireguardautotunnel.core.orchestration.TunnelCoordinator
 import org.koin.core.module.dsl.singleOf
+import com.zaneschepke.wireguardautotunnel.di.Dispatcher
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
@@ -41,4 +43,13 @@ val coordinatorModule = module {
     }
     singleOf(::AppBoostrapCoordinator)
     singleOf(::FailoverCoordinator)
+    single {
+        KillSwitchAutomationCoordinator(
+            get(),
+            get(),
+            get(),
+            get(),
+            get(named(Dispatcher.IO)),
+        )
+    }
 }

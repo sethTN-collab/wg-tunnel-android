@@ -304,6 +304,20 @@ class SharedAppViewModel(
             }
         }
 
+    // TunBridge fork (Ben 2026-12-27): timed, auto-resuming pause (auto-resume handled by
+    // KillSwitchAutomationCoordinator clearing pauseUntilElapsedMs on expiry).
+    fun pauseVpn(minutes: Int, unprotected: Boolean) = intent {
+        tunnelCoordinator.pauseVpn(minutes, unprotected)
+        postSideEffect(
+            GlobalSideEffect.Snackbar(
+                StringValue.DynamicString(
+                    if (unprotected) "VPN paused for $minutes min (internet allowed during pause)"
+                    else "VPN paused for $minutes min (kill switch blocks traffic)"
+                ),
+            )
+        )
+    }
+
     fun startTunnel(tunnelConfig: TunnelConfig) = intent {
         if (state.tunnelMode == TunnelMode.VPN) {
             if (!serviceManager.hasVpnPermission())

@@ -52,7 +52,7 @@ import com.zaneschepke.wireguardautotunnel.data.entity.TunnelGroup
             IntegrationSettings::class,
             FailoverSettings::class,
         ],
-    version = 51,
+    version = 52,
     autoMigrations =
         [
             AutoMigration(from = 1, to = 2),
@@ -99,7 +99,8 @@ import com.zaneschepke.wireguardautotunnel.data.entity.TunnelGroup
             AutoMigration(from = 46, to = 47),
             AutoMigration(from = 47, to = 48, spec = KillSwitchMigration::class),
             AutoMigration(from = 49, to = 50, spec = FailoverSettingsMigration::class),
-            AutoMigration(from = 50, to = 51, spec = DdnsOptOutMigration::class), // adds monitoring_settings.ddns_recovery_enabled + failover_settings.failback_hold_down_sec/max_failback_attempts
+            AutoMigration(from = 50, to = 51, spec = DdnsOptOutMigration::class), // adds monitoring_settings.ddns_recovery_enabled + failover_settings.failback_hold_down_sec/max_failback_attempts,
+            AutoMigration(from = 51, to = 52), // lockdown_settings += automation_enabled, unprotected_network_ssids, pause_until_elapsed_ms, pause_unprotected (TunBridge kill-switch automation, default off)
         ],
     exportSchema = true,
 )

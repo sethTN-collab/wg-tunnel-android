@@ -32,6 +32,8 @@ class LockdownViewModel(
                         metered = it.metered,
                         dualStack = it.dualStack,
                         bypassLan = it.bypassLan,
+                        automationEnabled = it.automationEnabled,
+                        unprotectedSSIDsText = it.unprotectedNetworkSSIDs.joinToString(", "),
                         isLoading = false,
                     )
                 }
@@ -84,4 +86,17 @@ class LockdownViewModel(
     fun setDualStack(value: Boolean) = intent { reduce { state.copy(dualStack = value) } }
 
     fun setBypassLan(value: Boolean) = intent { reduce { state.copy(bypassLan = value) } }
+
+    // TunBridge fork: automation master flag (per-device; default OFF so other devices unchanged)
+    fun setAutomationEnabled(value: Boolean) = intent {
+        reduce { state.copy(automationEnabled = value) }
+        val updated = state.lockdownSettings.copy(automationEnabled = value)
+        lockdownSettingsRepository.upsert(updated)
+    }
+
+    fun setUnprotectedSSIDs(text: String) = intent {
+        reduce { state.copy(unprotectedSSIDsText = text) }
+        val ssids = text.split(',').map { it.trim().trim('"') }.filter { it.isNotEmpty() }
+        lockdownSettingsRepository.upsert(state.lockdownSettings.copy(unprotectedNetworkSSIDs = ssids))
+    }
 }

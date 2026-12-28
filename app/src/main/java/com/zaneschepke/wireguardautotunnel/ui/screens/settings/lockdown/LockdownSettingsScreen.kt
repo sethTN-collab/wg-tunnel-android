@@ -1,6 +1,7 @@
 package com.zaneschepke.wireguardautotunnel.ui.screens.settings.lockdown
 
 import android.os.Build
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,10 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.DataUsage
+import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -125,6 +129,37 @@ fun LockdownSettingsScreen(
                 },
                 onClick = { viewModel.setDualStack(!uiState.dualStack) },
             )
+            // TunBridge fork: per-device kill-switch automation (Ben testing; default OFF)
+            SurfaceRow(
+                leading = { Icon(Icons.Outlined.AutoMode, contentDescription = null) },
+                title = "Automate kill switch (experimental)",
+                description = {
+                    DescriptionText(
+                        "Kill switch on everywhere except whitelisted networks and timed pauses. Off by default — other devices are unaffected."
+                    )
+                },
+                trailing = {
+                    ThemedSwitch(
+                        checked = uiState.automationEnabled,
+                        onClick = { viewModel.setAutomationEnabled(it) },
+                    )
+                },
+                onClick = { viewModel.setAutomationEnabled(!uiState.automationEnabled) },
+            )
+            if (uiState.automationEnabled) {
+                SurfaceRow(
+                    leading = { Icon(Icons.Outlined.Wifi, contentDescription = null) },
+                    title = "Networks allowed unprotected (SSIDs, comma-separated)",
+                    description = {
+                        OutlinedTextField(
+                            value = uiState.unprotectedSSIDsText,
+                            onValueChange = { viewModel.setUnprotectedSSIDs(it) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                )
+            }
         }
     }
 }

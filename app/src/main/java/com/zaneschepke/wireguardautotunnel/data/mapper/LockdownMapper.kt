@@ -10,6 +10,10 @@ fun Entity.toDomain(): Domain =
         bypassLan = bypassLan,
         metered = metered,
         dualStack = dualStack,
+        automationEnabled = automationEnabled,
+        unprotectedNetworkSSIDs = unprotectedNetworkSSIDs,
+        pauseUntilElapsedMs = pauseUntilElapsedMs,
+        pauseUnprotected = pauseUnprotected,
     )
 
 fun Domain.toEntity(): Entity =
@@ -19,4 +23,8 @@ fun Domain.toEntity(): Entity =
         bypassLan = bypassLan,
         metered = metered,
         dualStack = dualStack,
+        automationEnabled = automationEnabled,
+        unprotectedNetworkSSIDs = unprotectedNetworkSSIDs,
+        pauseUntilElapsedMs = pauseUntilElapsedMs,
+        pauseUnprotected = pauseUnprotected,
     )

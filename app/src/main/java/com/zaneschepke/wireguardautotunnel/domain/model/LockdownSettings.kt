@@ -10,6 +10,10 @@ data class LockdownSettings(
     val bypassLan: Boolean = false,
     val metered: Boolean = false,
     val dualStack: Boolean = false,
+    val automationEnabled: Boolean = false,
+    val unprotectedNetworkSSIDs: List<String> = emptyList(),
+    val pauseUntilElapsedMs: Long = 0,
+    val pauseUnprotected: Boolean = false,
 ) {
     fun toKillSwitchConfig() = KillSwitchConfig(metered = metered, dualStack = dualStack)
 
